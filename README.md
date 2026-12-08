@@ -1,10 +1,10 @@
 # NLD 6 — Neodymium Lathe Digital Counter ⚙️🔴
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-00f0ff.svg)](https://opensource.org/licenses/MIT)
-[![Platform: ESP32](https://img.shields.io/badge/MCU-ESP32%20Dual--Core-10b981.svg)](https://www.espressif.com/)
-[![Sensor: 2x A3144 Hall](https://img.shields.io/badge/Sensor-2x%20A3144%20Hall%20%2B%20N52-ef4444.svg)](#hardware)
+[![Platform: ESP32](https://img.shields.io/badge/MCU-ESP32_Dual_Core-10b981.svg)](https://www.espressif.com/)
+[![Sensor: 2x A3144 Hall](https://img.shields.io/badge/Sensor-2x_A3144_Hall_N52-ef4444.svg)](#hardware)
 [![Display: LCD 16x2](https://img.shields.io/badge/Display-HD44780%2016x2%20I2C-3b82f6.svg)](#firmware)
-[![Wi-Fi Telemetry](https://img.shields.io/badge/Wi--Fi-AP%20NLD--6%20%2B%20JSON-8b5cf6.svg)](docs/WIFI_TELEMETRY.md)
+[![Wi-Fi Telemetry](https://img.shields.io/badge/WiFi_Telemetry-AP_NLD6-8b5cf6.svg)](docs/WIFI_TELEMETRY.md)
 
 > **MEGA UPDATE do [NLD v1](https://github.com/allyxzs/nld-lathe-spindle-counter) — contador de giros e tacômetro digital sem contato para tornos mecânicos, agora com detecção de sentido de rotação, meta de giros com alarme, telemetria Wi-Fi, giros que sobrevivem a quedas de energia e um dashboard ao vivo.**
 >
