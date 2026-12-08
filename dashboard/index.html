@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NLD 6 — Dashboard de Telemetria do Torno</title>
+<style>
+  :root {
+    --bg: #030712; --panel: #0b1120; --panel2: #111a2e; --border: rgba(0,240,255,.18);
+    --text: #e6edf3; --muted: #8b949e; --cyan: #00f0ff; --red: #ff2e4d;
+    --green: #10b981; --amber: #f59e0b; --mono: ui-monospace, "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 18px 20px 6px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 26px; letter-spacing: 3px; color: var(--cyan);
+    text-shadow: 0 0 14px rgba(0,240,255,.6); }
+  header .sub { color: var(--muted); font-size: 14px; }
+  .badge { font-family: var(--mono); font-size: 12px; padding: 3px 10px; border-radius: 20px;
+    border: 1px solid var(--border); }
+  .badge.demo { color: var(--amber); border-color: rgba(245,158,11,.5); }
+  .badge.live { color: var(--green); border-color: rgba(16,185,129,.5); }
+  main { max-width: 1080px; margin: 0 auto; padding: 10px 16px 40px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+  h2 { font-size: 13px; margin: 0 0 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+  .gauge-wrap { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .rpm-big { font-family: var(--mono); font-size: 52px; font-weight: 700; color: var(--cyan);
+    text-shadow: 0 0 16px rgba(0,240,255,.5); line-height: 1; }
+  .rpm-big small { font-size: 18px; color: var(--muted); }
+  .turns-big { font-family: var(--mono); font-size: 40px; font-weight: 700; letter-spacing: 2px; }
+  .kv { display: flex; justify-content: space-between; font-size: 14px; padding: 5px 0;
+    border-bottom: 1px solid rgba(255,255,255,.05); }
+  .kv:last-child { border-bottom: none; }
+  .kv span:first-child { color: var(--muted); }
+  .kv b { font-family: var(--mono); }
+  .dir { font-size: 15px; font-weight: 700; }
+  .dir.cw { color: var(--cyan); } .dir.ccw { color: var(--amber); }
+  .progress { height: 12px; background: #0f172a; border-radius: 8px; overflow: hidden; margin-top: 8px; }
+  .progress > div { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--green));
+    width: 0%; transition: width .3s; }
+  #chart { width: 100%; height: 150px; display: block; }
+  #gauge { display: block; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button { background: #0e2a3d; color: var(--cyan); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
+  button:hover { background: #12394f; }
+  button.danger { color: var(--red); border-color: rgba(255,46,77,.4); background: #2a0e16; }
+  input[type=number], input[type=text] { background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 14px;
+    font-family: var(--mono); width: 110px; outline: none; }
+  input[type=range] { accent-color: var(--cyan); width: 160px; }
+  .log { font-family: var(--mono); font-size: 12.5px; max-height: 170px; overflow-y: auto; }
+  .log div { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.04); }
+  .log .t { color: var(--muted); margin-right: 8px; }
+  .log .ev-target { color: var(--green); } .log .ev-warn { color: var(--amber); }
+  .log .ev-info { color: var(--cyan); } .log .ev-dir { color: var(--red); }
+  #alarm { display: none; background: linear-gradient(90deg, #3f0d16, #5b1030); border: 1px solid var(--red);
+    color: #fff; border-radius: 12px; padding: 14px 18px; font-size: 18px; font-weight: 700;
+    text-align: center; margin-top: 14px; animation: flash 0.7s infinite alternate; }
+  @keyframes flash { from { box-shadow: 0 0 0 rgba(255,46,77,0); } to { box-shadow: 0 0 24px rgba(255,46,77,.7); } }
+  .hall { display: inline-block; width: 12px; height: 12px; border-radius: 50%;
+    background: #1e293b; border: 1px solid var(--border); vertical-align: middle; margin-right: 6px; }
+  .hall.on { background: var(--red); box-shadow: 0 0 12px var(--red); }
+  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 0 0 30px; }
+  footer a { color: var(--cyan); }
+</style>
+</head>
+<body>
+<header>
+  <h1>NLD 6</h1>
+  <span class="sub">Dashboard de telemetria — torno mecânico · ESP32 + 2× Hall A3144</span>
+  <span class="badge demo" id="mode-badge">● MODO DEMO</span>
+</header>
+
+<main>
+  <div id="alarm">🎯 META ATINGIDA — <span id="alarm-turns"></span> giros!</div>
+
+  <div class="grid" style="margin-top:14px">
+    <section>
+      <h2>Velocidade do fuso</h2>
+      <div class="gauge-wrap">
+        <canvas id="gauge" width="220" height="130"></canvas>
+        <div>
+          <div class="rpm-big"><span id="rpm">0</span> <small>RPM</small></div>
+          <div style="color:var(--muted); font-size:13px; margin-top:6px">
+            <span id="hz">0.00 Hz</span> · <span id="dir" class="dir cw">↻ HORÁRIO</span>
+          </div>
+          <div style="margin-top:10px; font-size:13px">
+            <span class="hall" id="hall-a"></span>Hall A
+            <span class="hall" id="hall-b" style="margin-left:12px"></span>Hall B
+          </div>
+        </div>
+      </div>
+      <div class="kv" style="margin-top:10px"><span>RPM máximo (sessão)</span><b id="rpm-max">0</b></div>
+      <div class="kv"><span>RPM médio (sessão)</span><b id="rpm-avg">0</b></div>
+      <div class="kv"><span>Tempo de sessão</span><b id="session-time">00:00</b></div>
+    </section>
+
+    <section>
+      <h2>Contador de giros</h2>
+      <div class="turns-big" id="turns">000000</div>
+      <div class="kv"><span>Horário (CW)</span><b id="turns-cw">0</b></div>
+      <div class="kv"><span>Anti-horário (CCW)</span><b id="turns-ccw">0</b></div>
+      <div class="kv"><span>Bateria 18650</span><b id="battery">87%</b></div>
+      <div style="margin-top:12px">
+        <div style="display:flex; justify-content:space-between; font-size:13px">
+          <span style="color:var(--muted)">Meta de giros</span><b id="target-label">desligada</b>
+        </div>
+        <div class="progress"><div id="target-bar"></div></div>
+      </div>
+    </section>
+  </div>
+
+  <section style="margin-top:14px">
+    <h2>RPM ao vivo — últimos 60 s</h2>
+    <canvas id="chart" width="1000" height="150"></canvas>
+  </section>
+
+  <div class="grid" style="margin-top:14px">
+    <section>
+      <h2>Controles</h2>
+      <div class="controls">
+        <button id="btn-run">⏸ Pausar</button>
+        <button id="btn-dir">⇄ Inverter sentido</button>
+        <button id="btn-reset" class="danger">↺ Zerar sessão</button>
+      </div>
+      <div class="controls" style="margin-top:12px">
+        <label style="color:var(--muted); font-size:13px">Velocidade:</label>
+        <input type="range" id="rpm-slider" min="0" max="300" step="5" value="120">
+        <b id="rpm-slider-val" style="font-family:var(--mono)">120 RPM</b>
+      </div>
+      <div class="controls" style="margin-top:12px">
+        <label style="color:var(--muted); font-size:13px">Meta (giros):</label>
+        <input type="number" id="target-input" min="0" value="500" step="50">
+        <button id="btn-target">Definir meta</button>
+        <button id="btn-target-off">Desligar</button>
+      </div>
+      <div class="controls" style="margin-top:12px">
+        <label style="color:var(--muted); font-size:13px">ESP32 (IP):</label>
+        <input type="text" id="esp-ip" value="192.168.4.1" style="width:140px">
+        <button id="btn-connect">Conectar ao vivo</button>
+        <button id="btn-demo">Voltar ao demo</button>
+      </div>
+      <div style="color:var(--muted); font-size:12px; margin-top:10px" id="conn-status">
+        Modo demo: simulação local do fuso. Conecte no Wi-Fi <b>NLD-6</b> e informe o IP do ESP32 para telemetria real.
+      </div>
+    </section>
+
+    <section>
+      <h2>Registro de eventos</h2>
+      <div class="log" id="log"></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  NLD 6 — <a href="https://github.com/allyxzs/nld-6">github.com/allyxzs/nld-6</a> · Dashboard de arquivo único, sem dependências.
+</footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const state = {
+  mode: "demo", running: true, direction: 1,
+  rpmTarget: 120, rpm: 0, turns: 0, turnsCW: 0, turnsCCW: 0,
+  rpmMax: 0, rpmAvg: 0, rpmSamples: 0,
+  sessionStart: Date.now(), target: 0, targetReached: false,
+  battery: 87, history: [], lastPulse: 0, pulsePhase: 0,
+  espIp: "", liveFail: 0,
+};
+const fmt = n => String(Math.floor(n)).padStart(6, "0");
+const mmss = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
+
+function log(msg, cls) {
+  const t = new Date().toLocaleTimeString("pt-BR");
+  const div = document.createElement("div");
+  div.innerHTML = "<span class='t'>" + t + "</span><span class='" + (cls || "ev-info") + "'>" + msg + "</span>";
+  const el = $("log");
+  el.prepend(div);
+  while (el.children.length > 40) el.removeChild(el.lastChild);
+}
+function beep(times) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    let t = ctx.currentTime;
+    for (let i = 0; i < times; i++) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "square"; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t); o.stop(t + 0.2); t += 0.28;
+    }
+  } catch (e) { /* sem áudio */ }
+}
+
+/* ---------- Gauge ---------- */
+function drawGauge(rpm) {
+  const c = $("gauge"), ctx = c.getContext("2d");
+  const W = c.width, H = c.height, cx = W / 2, cy = H - 12, R = 96;
+  ctx.clearRect(0, 0, W, H);
+  ctx.lineCap = "round";
+  const a0 = Math.PI, a1 = 2 * Math.PI;
+  // fundo
+  ctx.beginPath(); ctx.arc(cx, cy, R, a0, a1); ctx.strokeStyle = "#16233a"; ctx.lineWidth = 14; ctx.stroke();
+  // faixas
+  const zones = [[0, 100, "#10b981"], [100, 200, "#00f0ff"], [200, 300, "#ff2e4d"]];
+  for (const [lo, hi, col] of zones) {
+    ctx.beginPath(); ctx.arc(cx, cy, R, a0 + (lo / 300) * Math.PI, a0 + (hi / 300) * Math.PI);
+    ctx.strokeStyle = col; ctx.globalAlpha = 0.35; ctx.lineWidth = 14; ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  // agulha
+  const frac = Math.min(rpm, 300) / 300;
+  ctx.beginPath(); ctx.arc(cx, cy, R, a0, a0 + frac * Math.PI);
+  ctx.strokeStyle = rpm > 200 ? "#ff2e4d" : "#00f0ff"; ctx.lineWidth = 14; ctx.stroke();
+  ctx.fillStyle = "#8b949e"; ctx.font = "11px monospace"; ctx.textAlign = "center";
+  ctx.fillText("0", cx - R + 6, cy + 16); ctx.fillText("150", cx, cy - R - 8); ctx.fillText("300", cx + R - 10, cy + 16);
+}
+
+/* ---------- Chart ---------- */
+function drawChart() {
+  const c = $("chart"), ctx = c.getContext("2d");
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "rgba(255,255,255,.08)"; ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(0, H * i / 4); ctx.lineTo(W, H * i / 4); ctx.stroke(); }
+  const h = state.history;
+  if (h.length < 2) return;
+  ctx.beginPath();
+  h.forEach((v, i) => {
+    const x = (i / 299) * W, y = H - (Math.min(v, 320) / 320) * (H - 12) - 4;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = "#00f0ff"; ctx.lineWidth = 2; ctx.shadowColor = "#00f0ff"; ctx.shadowBlur = 6; ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#8b949e"; ctx.font = "11px monospace";
+  ctx.fillText("300 RPM", 6, 14); ctx.fillText("0", 6, H - 6); ctx.fillText("−60 s", W - 44, H - 6);
+}
+
+/* ---------- Render ---------- */
+function render() {
+  $("rpm").textContent = Math.round(state.rpm);
+  $("hz").textContent = (state.rpm / 60).toFixed(2) + " Hz";
+  $("turns").textContent = fmt(state.turns);
+  $("turns-cw").textContent = Math.floor(state.turnsCW);
+  $("turns-ccw").textContent = Math.floor(state.turnsCCW);
+  $("rpm-max").textContent = Math.round(state.rpmMax);
+  $("rpm-avg").textContent = Math.round(state.rpmAvg);
+  $("session-time").textContent = mmss(Date.now() - state.sessionStart);
+  $("battery").textContent = Math.round(state.battery) + "%";
+  const d = $("dir");
+  d.textContent = state.direction > 0 ? "↻ HORÁRIO" : "↺ ANTI-HORÁRIO";
+  d.className = "dir " + (state.direction > 0 ? "cw" : "ccw");
+  if (state.target > 0) {
+    const pct = Math.min(100, state.turns / state.target * 100);
+    $("target-bar").style.width = pct + "%";
+    $("target-label").textContent = Math.floor(state.turns) + " / " + state.target + " giros (" + Math.round(pct) + "%)";
+  } else {
+    $("target-bar").style.width = "0%";
+    $("target-label").textContent = "desligada";
+  }
+  drawGauge(state.rpm);
+  drawChart();
+}
+
+function checkTarget() {
+  if (state.target > 0 && !state.targetReached && state.turns >= state.target) {
+    state.targetReached = true;
+    $("alarm-turns").textContent = state.target;
+    $("alarm").style.display = "block";
+    log("🎯 META ATINGIDA: " + state.target + " giros!", "ev-target");
+    beep(3);
+  }
+}
+
+/* ---------- Demo physics ---------- */
+let lastT = performance.now();
+function tick(now) {
+  const dt = Math.min((now - lastT) / 1000, 0.1);
+  lastT = now;
+  if (state.mode === "demo") {
+    const goal = state.running ? state.rpmTarget : 0;
+    state.rpm += (goal - state.rpm) * Math.min(1, dt * 1.5);
+    if (state.rpm > 0.5) {
+      const revs = state.rpm / 60 * dt;
+      state.turns += revs;
+      if (state.direction > 0) state.turnsCW += revs; else state.turnsCCW += revs;
+      state.pulsePhase += revs;
+      if (state.pulsePhase >= 1) {
+        state.pulsePhase -= 1;
+        $("hall-a").classList.add("on");
+        setTimeout(() => $("hall-a").classList.remove("on"), 90);
+        setTimeout(() => $("hall-b").classList.add("on"), 45);
+        setTimeout(() => $("hall-b").classList.remove("on"), 135);
+      }
+      state.rpmMax = Math.max(state.rpmMax, state.rpm);
+      state.rpmAvg = state.rpmAvg === 0 ? state.rpm : state.rpmAvg * 0.98 + state.rpm * 0.02;
+      state.rpmSamples++;
+      state.battery = Math.max(0, state.battery - dt * 0.002);
+    } else state.rpm = 0;
+    state.history.push(state.rpm);
+    if (state.history.length > 300) state.history.shift();
+    checkTarget();
+    render();
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ---------- Live mode (poll /api/telemetry) ---------- */
+async function pollLive() {
+  if (state.mode !== "live") return;
+  try {
+    const r = await fetch("http://" + state.espIp + "/api/telemetry", { signal: AbortSignal.timeout(1500) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    state.liveFail = 0;
+    state.turns = j.turns_net; state.turnsCW = j.turns_cw; state.turnsCCW = j.turns_ccw;
+    state.rpm = j.rpm; state.rpmMax = j.rpm_max; state.rpmAvg = j.rpm_avg;
+    state.direction = j.direction === "CW" ? 1 : -1;
+    state.battery = j.battery_pct;
+    if (j.target_turns) state.target = j.target_turns;
+    state.history.push(state.rpm);
+    if (state.history.length > 300) state.history.shift();
+    checkTarget();
+    render();
+  } catch (e) {
+    state.liveFail++;
+    if (state.liveFail >= 3) {
+      setMode("demo");
+      log("⚠ Sem resposta do ESP32 (" + state.espIp + ") — voltando ao modo demo.", "ev-warn");
+    }
+  }
+}
+setInterval(pollLive, 200);
+
+function setMode(m) {
+  state.mode = m;
+  const b = $("mode-badge");
+  if (m === "live") {
+    b.textContent = "● AO VIVO · " + state.espIp;
+    b.className = "badge live";
+    $("conn-status").textContent = "Conectado ao ESP32 em " + state.espIp + " — telemetria real a 5 Hz.";
+  } else {
+    b.textContent = "● MODO DEMO";
+    b.className = "badge demo";
+    $("conn-status").textContent = "Modo demo: simulação local do fuso. Conecte no Wi-Fi NLD-6 e informe o IP do ESP32 para telemetria real.";
+  }
+}
+
+/* ---------- Controls ---------- */
+$("btn-run").onclick = () => {
+  state.running = !state.running;
+  $("btn-run").textContent = state.running ? "⏸ Pausar" : "▶ Girar";
+  log(state.running ? "Fuso girando." : "Fuso pausado.", "ev-info");
+};
+$("btn-dir").onclick = () => {
+  state.direction *= -1;
+  log("Sentido invertido: " + (state.direction > 0 ? "HORÁRIO (CW)" : "ANTI-HORÁRIO (CCW)") + ".", "ev-dir");
+};
+$("btn-reset").onclick = () => {
+  state.turns = 0; state.turnsCW = 0; state.turnsCCW = 0;
+  state.rpmMax = 0; state.rpmAvg = 0; state.sessionStart = Date.now();
+  state.targetReached = false; $("alarm").style.display = "none";
+  log("Sessão zerada.", "ev-info");
+};
+$("rpm-slider").oninput = e => {
+  state.rpmTarget = +e.target.value;
+  $("rpm-slider-val").textContent = e.target.value + " RPM";
+};
+$("btn-target").onclick = () => {
+  const v = Math.max(0, Math.floor(+$("target-input").value || 0));
+  state.target = v; state.targetReached = false; $("alarm").style.display = "none";
+  log(v > 0 ? "Meta definida: " + v + " giros." : "Meta desligada.", "ev-target");
+};
+$("btn-target-off").onclick = () => {
+  state.target = 0; state.targetReached = false; $("alarm").style.display = "none";
+  log("Meta desligada.", "ev-info");
+};
+$("btn-connect").onclick = () => {
+  state.espIp = $("esp-ip").value.trim();
+  if (!state.espIp) return;
+  state.liveFail = 0;
+  setMode("live");
+  log("Conectando ao ESP32 em " + state.espIp + "…", "ev-info");
+  pollLive();
+};
+$("btn-demo").onclick = () => { setMode("demo"); log("Modo demo ativado.", "ev-info"); };
+
+log("NLD 6 — dashboard iniciado em modo demo.", "ev-info");
+log("Dica: defina uma meta de giros para testar o alarme de conclusão.", "ev-info");
+render();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

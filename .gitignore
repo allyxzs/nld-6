@@ -1,0 +1,14 @@
+# PlatformIO / Arduino build artifacts
+.pio/
+build/
+*.bin
+*.elf
+*.map
+*.hex
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

@@ -1,0 +1,15 @@
+Item,Component,Specification / Model,Quantity,Role in NLD 6 System,Notes
+1,Microcontroller,ESP32 DevKit V1 (ESP-WROOM-32 Dual-Core 240MHz),1,Hardware Interrupt Processing & I2C Controller & Wi-Fi AP,Uses GPIO 27 (Hall A ISR) + GPIO 32 (Hall B quadrature)
+2,Hall Effect Sensor A,Allegro A3144 (or KY-003 Hall Switch Module),1,Primary Magnetic Field Detector (counts turns),Open-collector output; positioned 2.5mm above chuck rim
+3,Hall Effect Sensor B,Allegro A3144 (or KY-003 Hall Switch Module),1,Quadrature Sensor — direction detection (CW/CCW),NEW IN v6: 90° from sensor A (or 45° with 2 magnets)
+4,Neodymium Magnet,Grade N52 Rare-Earth Cylinder (8mm dia x 4mm thick),1-4,Rotating Magnetic Flux Emitter,NEW IN v6: 1/2/4 magnets supported (PULSES_PER_REV); 2 magnets allow 45° sensor spacing
+5,LCD Display,HD44780 16x2 Character LCD (Blue Backlight) + PCF8574 I2C Backpack,1,Real-Time Operator Readout (TURNS + direction + RPM + META/BAT status),Requires only 4 wires (VCC, GND, SDA, SCL)
+6,Battery Cell,18650 Li-Ion Rechargeable Cell (3.7V 2600mAh+),1,Autonomous Portable Power Supply,Housed inside control panel enclosure; voltage monitored on GPIO 34
+7,Power Management,TP4056 USB-C Charger + MT3608 5V Boost Converter,1,Battery Charging & Regulated 5V Rail,Provides clean 5V to LCD and ESP32 VIN pin
+8,High-Power Red LED,5mm Ultra-Bright Red LED (625nm, 3000mcd) or SMD Strobe,1,Visual Revolution Pulse Indicator,Flashes on each magnet pass with adaptive duration
+9,Active Buzzer,5V Active Buzzer (3-5V, 2kHz),1,Target-reached alarm + low-battery warning,NEW IN v6: GPIO 33; 3-beep fanfare on target, double-beep on low battery
+10,Pull-Up & Current Resistors,10k Ohm (Hall A/B Pull-Ups) + 220 Ohm (Red LED Current Limit),3,Signal Conditioning & LED Protection,1/4W 1% Metal Film Resistors (2x 10k, 1x 220R)
+11,Shielded Cable Harness,6-Core 22AWG Flexible Shielded Silicone Cable (1.2m),1,Dual Sensor-to-Enclosure Signal & Power Routing,Oil-resistant jacket suitable for lathe environments
+12,Pushbutton & Power Switch,6x6mm Tactile Button (Reset) + SPST Rocker Switch (Power),2,Operator Controls,Panel-mounted on control box bezel
+13,3D Printed Mounts,STL files in hardware/cad_stl/ (PLA/PETG),1 set,Sensor brackets + magnet holder + control panel enclosure,NEW IN v6: nld_dual_hall_bracket.stl (dual-sensor bracket)
+14,Optional OLED Display,SSD1306 128x64 I2C OLED (0.96"),0-1,Alternative display (compile flag in firmware),Optional; shares the same I2C bus as the LCD

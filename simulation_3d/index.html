@@ -1,0 +1,1602 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NLD 6 — Torno Mecânico 3D · ESP32 + 2× Sensor Hall · Meta e Telemetria</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  
+  <!-- Google Fonts: Orbitron & JetBrains Mono & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600;700&family=Orbitron:wght@500;700;800;900&display=swap" rel="stylesheet">
+  
+  <!-- Three.js & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow: hidden;
+      background-color: #030712;
+    }
+    .font-tech {
+      font-family: 'Orbitron', sans-serif;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Cyber Dark Glass HUD */
+    .hud-glass {
+      background: rgba(3, 7, 18, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(0, 240, 255, 0.2);
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.8), inset 0 0 12px 0 rgba(0, 240, 255, 0.05);
+    }
+    .hud-glass:hover {
+      border-color: rgba(0, 240, 255, 0.4);
+    }
+    /* Neon glow effects */
+    .neon-border-cyan {
+      box-shadow: 0 0 15px rgba(6, 182, 212, 0.35);
+    }
+    .neon-text-cyan {
+      text-shadow: 0 0 10px rgba(6, 182, 212, 0.8), 0 0 20px rgba(6, 182, 212, 0.4);
+    }
+    .neon-text-emerald {
+      text-shadow: 0 0 10px rgba(16, 185, 129, 0.8);
+    }
+    .neon-text-rose {
+      text-shadow: 0 0 10px rgba(244, 63, 94, 0.95), 0 0 20px rgba(239, 68, 68, 0.8), 0 0 30px rgba(239, 68, 68, 0.4);
+    }
+    .neon-text-amber {
+      text-shadow: 0 0 10px rgba(245, 158, 11, 0.8);
+    }
+    /* 3D Label marker styling - Sleek & non-intrusive */
+    .marker-label {
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .marker-label:hover {
+      transform: translate(-50%, -50%) scale(1.15);
+      z-index: 50;
+    }
+    /* Custom scrollbars */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #0284c7;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="bg-black text-slate-100 h-screen w-screen relative overflow-hidden">
+
+  <!-- 3D WebGL Canvas Container (Totalmente Desobstruído!) -->
+  <div id="canvas-container" class="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing z-0"></div>
+
+  <!-- Screen space 3D Callout Markers layer -->
+  
+  <!-- TOP MINIMAL TECH HUD (Compacto, transparente e limpo) -->
+  <header class="absolute top-3 left-3 right-3 z-20 flex items-center justify-between pointer-events-none">
+    
+    <!-- Left: Branding & Core Mode -->
+    <div class="pointer-events-auto flex items-center gap-3">
+      <div class="hud-glass px-3.5 py-1.5 rounded-xl flex items-center gap-2.5 border-cyan-500/30">
+        <div class="w-7 h-7 rounded-lg bg-cyan-950/80 border border-cyan-500/50 flex items-center justify-center text-cyan-400 text-xs shadow-[0_0_10px_rgba(6,182,212,0.5)]">
+          <i class="fa-solid fa-microchip"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-tech text-xs tracking-wider font-bold text-white uppercase neon-text-cyan">CNC LATHE // ESP32 + HALL</span>
+            <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">v6.0 MEGA UPDATE</span>
+          </div>
+          <div class="text-[10px] text-slate-400 flex items-center gap-1.5 font-mono">
+            <span class="inline-block w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+            HALL A+B QUADRATURA • META DE GIROS • Wi-Fi • LCD 16x2 • LI-ION 18650
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Telemetry & Minimal Quick Actions -->
+    <div class="pointer-events-auto flex items-center gap-2">
+      
+      <!-- Live Telemetry Pill -->
+      <div class="hud-glass px-4 py-1.5 rounded-xl flex items-center gap-4 text-xs font-mono">
+        <!-- Sensor Trigger Status -->
+        <div class="flex items-center gap-2">
+          <span class="relative flex h-2 w-2">
+            <span id="ping-ring" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span id="status-dot" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500 shadow-[0_0_8px_#10b981]"></span>
+          </span>
+          <span class="text-slate-400 text-[11px]">SENSOR:</span>
+          <span id="telemetry-sensor" class="font-bold text-emerald-400 text-[11px] neon-text-emerald">STANDBY</span>
+        </div>
+
+        <div class="w-px h-4 bg-slate-800"></div>
+
+        <!-- Turns Counter -->
+        <div class="flex items-center gap-1.5">
+          <i class="fa-solid fa-arrows-rotate text-cyan-400 text-xs"></i>
+          <span class="text-slate-400 text-[11px]">GIROS:</span>
+          <span id="telemetry-turns" class="font-tech font-bold text-white text-sm neon-text-cyan">00000</span>
+        </div>
+
+        <div class="w-px h-4 bg-slate-800"></div>
+
+        <!-- RPM Indicator -->
+        <div class="flex items-center gap-1.5">
+          <i class="fa-solid fa-gauge-high text-amber-400 text-xs"></i>
+          <span class="text-slate-400 text-[11px]">RPM:</span>
+          <span id="telemetry-rpm" class="font-tech font-bold text-amber-300 text-sm neon-text-amber">60</span>
+        </div>
+
+        <div class="w-px h-4 bg-slate-800"></div>
+
+        <!-- Direction Indicator (NLD 6) -->
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-400 text-[11px]">DIR:</span>
+          <span id="telemetry-dir" class="font-bold text-cyan-300 text-[11px]">↻ CW</span>
+        </div>
+
+        <div class="w-px h-4 bg-slate-800"></div>
+
+        <!-- Battery (NLD 6) -->
+        <div class="flex items-center gap-1.5">
+          <i class="fa-solid fa-battery-three-quarters text-emerald-400 text-xs"></i>
+          <span id="telemetry-batt" class="font-bold text-emerald-300 text-[11px]">87%</span>
+        </div>
+
+        <div class="w-px h-4 bg-slate-800"></div>
+
+        <!-- Target Progress (NLD 6) -->
+        <div class="flex items-center gap-1.5">
+          <i class="fa-solid fa-bullseye text-rose-400 text-xs"></i>
+          <span id="telemetry-target" class="font-bold text-slate-300 text-[11px]">META —</span>
+        </div>
+      </div>
+
+      <!-- Compact Quick Actions -->
+      <button id="btn-sound" title="Som do Pulso" class="pointer-events-auto w-8 h-8 rounded-xl hud-glass hover:bg-slate-900/90 text-cyan-400 flex items-center justify-center transition">
+        <i id="sound-icon" class="fa-solid fa-volume-high text-xs"></i>
+      </button>
+
+      <button id="btn-toggle-hud" title="Ocultar/Exibir Controles" class="pointer-events-auto w-8 h-8 rounded-xl hud-glass hover:bg-slate-900/90 text-slate-300 hover:text-cyan-400 flex items-center justify-center transition">
+        <i id="hud-eye-icon" class="fa-solid fa-eye text-xs"></i>
+      </button>
+
+      <button id="btn-info" title="Manual Técnico" class="pointer-events-auto w-8 h-8 rounded-xl hud-glass hover:bg-slate-900/90 text-slate-300 hover:text-white flex items-center justify-center transition">
+        <i class="fa-solid fa-circle-info text-xs"></i>
+      </button>
+    </div>
+
+  </header>
+
+  <!-- NLD 6: Target Reached Banner -->
+  <div id="target-banner" class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+    <div class="hud-glass px-5 py-2.5 rounded-2xl border-rose-500/60 text-center shadow-[0_0_30px_rgba(244,63,94,0.5)]">
+      <span class="font-tech text-sm font-bold text-rose-300 neon-text-rose">🎯 META ATINGIDA — <span id="target-banner-turns">0</span> GIROS!</span>
+    </div>
+  </div>
+
+  <!-- BOTTOM FLOATING SLIM DOCK (Compacto, não bloqueia a visão) -->
+  <nav id="bottom-dock" class="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 pointer-events-auto transition-all duration-300 flex flex-col items-center gap-2 max-w-[95vw]">
+    
+    <!-- Mini Signal Scope Bar (Slim line HUD) -->
+    <div class="hud-glass px-3 py-1 rounded-lg flex items-center gap-3 text-[10px] font-mono border-cyan-500/20">
+      <div class="flex items-center gap-1.5 text-cyan-400">
+        <i class="fa-solid fa-wave-square"></i>
+        <span>GPIO IN:</span>
+      </div>
+      <canvas id="scope-canvas" width="160" height="18" class="w-40 h-4.5 block rounded bg-black/60 border border-slate-800"></canvas>
+      <span id="scope-state" class="text-slate-300 font-semibold">HIGH 3.3V</span>
+      <span class="text-slate-500">|</span>
+      <span class="text-cyan-400">HALL B:</span>
+      <canvas id="scope-canvas-b" width="120" height="18" class="w-28 h-4.5 block rounded bg-black/60 border border-slate-800"></canvas>
+      <span class="text-slate-500">|</span>
+      <span class="text-cyan-400">RPM:</span>
+      <canvas id="rpm-spark" width="120" height="18" class="w-28 h-4.5 block rounded bg-black/60 border border-slate-800"></canvas>
+      <span class="text-slate-500">|</span>
+      <span id="pulse-rate-hz" class="text-amber-300">1.00 Hz</span>
+    </div>
+
+    <!-- Main Floating Control Pill -->
+    <div class="hud-glass px-3 py-2 rounded-2xl flex flex-wrap items-center justify-center gap-2 sm:gap-3 shadow-2xl border-cyan-500/30">
+      
+      <!-- Group 1: Drive Controls -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-toggle-run" class="flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-tech text-xs shadow-[0_0_12px_rgba(6,182,212,0.4)] transition">
+          <i id="run-icon" class="fa-solid fa-pause"></i>
+          <span id="run-text">PAUSAR</span>
+        </button>
+
+        <button id="btn-direction" class="p-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-cyan-400 border border-slate-800 text-xs transition" title="Inverter Sentido (Horário / Anti-horário)">
+          <i class="fa-solid fa-arrow-rotate-right"></i>
+        </button>
+
+        <button id="btn-reset" class="p-2 rounded-xl bg-slate-900/90 hover:bg-rose-950/50 text-slate-300 hover:text-rose-400 border border-slate-800 text-xs transition" title="Zerar Contador de Giros">
+          <i class="fa-solid fa-rotate-left"></i>
+        </button>
+      </div>
+
+      <div class="w-px h-6 bg-slate-800 hidden sm:block"></div>
+
+      <!-- Group 2: Speed / RPM Control -->
+      <div class="flex items-center gap-2">
+        <span class="text-[11px] font-mono text-slate-400 hidden md:inline">VELOCIDADE:</span>
+        <div class="flex items-center gap-1 bg-slate-950/90 p-0.5 rounded-xl border border-slate-800">
+          <button class="rpm-preset px-2 py-1 rounded-lg text-[11px] font-mono text-slate-400 hover:text-cyan-300 hover:bg-slate-800 transition" data-rpm="20">20</button>
+          <button class="rpm-preset px-2 py-1 rounded-lg text-[11px] font-mono bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition" data-rpm="60">60</button>
+          <button class="rpm-preset px-2 py-1 rounded-lg text-[11px] font-mono text-slate-400 hover:text-cyan-300 hover:bg-slate-800 transition" data-rpm="120">120</button>
+          <button class="rpm-preset px-2 py-1 rounded-lg text-[11px] font-mono text-slate-400 hover:text-cyan-300 hover:bg-slate-800 transition" data-rpm="240">240</button>
+        </div>
+        <input id="slider-rpm" type="range" min="10" max="300" step="5" value="60" class="w-20 sm:w-28 h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+      </div>
+
+      <div class="w-px h-6 bg-slate-800 hidden sm:block"></div>
+
+      <div class="w-px h-6 bg-slate-800 hidden sm:block"></div>
+
+      <!-- Group 2b: Target Mode (NLD 6) -->
+      <div class="flex items-center gap-1.5">
+        <span class="text-[11px] font-mono text-slate-400 hidden md:inline">META:</span>
+        <input id="target-input" type="number" min="0" step="50" value="500"
+          class="w-16 bg-slate-950/90 border border-slate-800 rounded-lg px-2 py-1 text-[11px] font-mono text-white outline-none focus:border-rose-500/60">
+        <button id="btn-target" class="px-2.5 py-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border border-rose-500/40 text-xs font-mono transition" title="Definir meta de giros (alarme ao atingir)">
+          <i class="fa-solid fa-bullseye mr-1"></i>Definir
+        </button>
+        <span id="target-progress" class="text-[11px] font-mono text-slate-400"></span>
+      </div>
+
+      <div class="w-px h-6 bg-slate-800 hidden sm:block"></div>
+
+      <!-- Group 3: Camera Focus Presets -->
+      <div class="flex items-center gap-1">
+        <button class="cam-preset-btn px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-cyan-300 border border-slate-800 text-xs font-mono transition" data-cam="iso" title="Visão Geral Isométrica">
+          <i class="fa-solid fa-cube text-cyan-400 mr-1"></i> Geral
+        </button>
+        <button class="cam-preset-btn px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-cyan-300 border border-slate-800 text-xs font-mono transition" data-cam="sensor" title="Foco no Sensor Hall e Imã de Neodímio">
+          <i class="fa-solid fa-magnet text-rose-400 mr-1"></i> Sensor/Imã
+        </button>
+        <button class="cam-preset-btn px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-cyan-300 border border-slate-800 text-xs font-mono transition" data-cam="lcd" title="Foco no Painel LCD 16x2, ESP32 e Bateria">
+          <i class="fa-solid fa-desktop text-blue-400 mr-1"></i> Painel LCD
+        </button>
+        <button class="cam-preset-btn px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-cyan-300 border border-slate-800 text-xs font-mono transition" data-cam="front" title="Visão Frontal da Placa">
+          <i class="fa-solid fa-circle text-amber-400 mr-1"></i> Placa
+        </button>
+      </div>
+
+      <div class="w-px h-6 bg-slate-800 hidden md:block"></div>
+
+      <!-- Group 4: Layers (Tags & Exploded) -->
+      <div class="flex items-center gap-1">
+        <button id="toggle-arrows" class="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-cyan-950/60 border border-cyan-500/40 text-cyan-300 text-xs font-mono flex items-center gap-1 transition" title="Exibir Seta de Giro e Cota">
+          <i class="fa-solid fa-ruler-combined text-[11px]"></i>
+          <span class="hidden sm:inline">Cotas</span>
+        </button>
+
+        <button id="toggle-exploded" class="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-900/90 border border-slate-800 text-slate-400 hover:text-cyan-300 text-xs font-mono flex items-center gap-1 transition" title="Vista Explodida dos Componentes">
+          <i class="fa-solid fa-cubes text-[11px]"></i>
+          <span class="hidden sm:inline">Explodir</span>
+        </button>
+      </div>
+
+    </div>
+  </nav>
+
+  <!-- Technical Modal Dialog (Manual & Info) -->
+  <div id="info-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md pointer-events-auto">
+    <div class="hud-glass w-full max-w-xl rounded-2xl p-6 shadow-2xl border-cyan-500/30 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <h3 class="text-sm sm:text-base font-tech font-bold text-white flex items-center gap-2 neon-text-cyan">
+          <i class="fa-solid fa-microchip text-cyan-400"></i> ESPECIFICAÇÕES TÉCNICAS DO PROJETO
+        </h3>
+        <button id="close-modal" class="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition border border-slate-800">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="mt-4 space-y-3 text-xs text-slate-300 font-mono">
+        <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800/80">
+          <div class="font-bold text-cyan-300 mb-1 flex items-center gap-2">
+            <span class="w-4 h-4 rounded-full bg-rose-500/20 text-rose-300 flex items-center justify-center text-[10px]">1</span>
+            Imã de Neodímio N52 (Giratória)
+          </div>
+          <p class="text-slate-400">Fixado no perímetro externo da placa do torno. Ao girar junto com o eixo-árvore, produz um campo magnético rotativo contínuo.</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800/80">
+          <div class="font-bold text-cyan-300 mb-1 flex items-center gap-2">
+            <span class="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-[10px]">2</span>
+            Sensor de Efeito Hall A3144 (Estacionário)
+          </div>
+          <p class="text-slate-400">Posicionado rigidamente no suporte com um gap de 2 a 3 mm. Cada passagem do imã faz a saída digital saturar para nível LOW (0V).</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800/80">
+          <div class="font-bold text-cyan-300 mb-1 flex items-center gap-2">
+            <span class="w-4 h-4 rounded-full bg-cyan-500/20 text-cyan-300 flex items-center justify-center text-[10px]">3</span>
+            Microcontrolador ESP32 & Interrupção
+          </div>
+          <p class="text-slate-400">Interrupção por hardware em borda de descida (FALLING). Incrementa o contador de voltas e calcula instantaneamente a velocidade em RPM pelo delta de tempo.</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800/80">
+          <div class="font-bold text-cyan-300 mb-1 flex items-center gap-2">
+            <span class="w-4 h-4 rounded-full bg-blue-500/20 text-blue-300 flex items-center justify-center text-[10px]">4</span>
+            Display LCD 16x2 I2C & Bateria 18650
+          </div>
+          <p class="text-slate-400">Exibição contínua com backlight azul. Alimentação autônoma por célula Li-Ion 18650 3.7V integrada na caixa de controle.</p>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30">
+          <div class="font-bold text-rose-300 mb-1 flex items-center gap-2">
+            <span class="w-4 h-4 rounded-full bg-rose-500/20 text-rose-300 flex items-center justify-center text-[10px]">6</span>
+            NOVO NO NLD 6 — Direção, Meta e Telemetria
+          </div>
+          <p class="text-slate-400">Segundo sensor Hall B em quadratura (90°) detecta o sentido de rotação (CW/CCW). A meta de giros dispara alarme sonoro e visual ao ser atingida. O ESP32 agora expõe telemetria Wi-Fi (AP "NLD-6", JSON em /api/telemetry) e o total de giros sobrevive a quedas de energia (NVS).</p>
+        </div>
+      </div>
+
+      <div class="mt-5 flex justify-end">
+        <button id="close-modal-btn" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-tech text-xs transition shadow-[0_0_12px_rgba(6,182,212,0.4)]">
+          FECHAR MANUAL
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js 3D Engine & Cyber Dark Logic -->
+  <script>
+    // --- Application State ---
+    const state = {
+      running: true,
+      direction: 1, // 1 = clockwise, -1 = counter-clockwise
+      rpm: 60,
+      turnCount: 0,
+      totalAngle: 0,
+      isTriggered: false,
+      triggerTimer: 0,
+      pulseDuration: 0.08,
+      soundEnabled: true,
+      hudVisible: true,
+      target: 0,
+      targetReached: false,
+      battery: 87,
+      rpmHistory: [],
+      bPulse: false,
+      bTimer: 0,
+      layers: {
+        arrows: true,
+        exploded: false
+      },
+      explodedProgress: 0,
+      activeComponentFocus: null
+    };
+
+    // --- Web Audio Synthesizer (Pulse Click / Beep) ---
+    let audioCtx = null;
+    function playPulseSound() {
+      if (!state.soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        const now = audioCtx.currentTime;
+        // Sound duration tailored to RPM so pulses don't overlap or distort at high speed
+        const sDur = Math.min(0.045, Math.max(0.018, 3.5 / Math.max(state.rpm, 10)));
+        osc.frequency.setValueAtTime(1800, now);
+        osc.frequency.exponentialRampToValueAtTime(350, now + sDur);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + sDur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + sDur);
+      } catch (e) {
+        // Audio policy
+      }
+    }
+
+    // --- Three.js Setup (Ultra Dark & High-Tech) ---
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x02040a); // Deep pitch black
+    scene.fog = new THREE.FogExp2(0x02040a, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    // Initial camera position gives a dramatic, clear view of the lathe chuck, sensor, and electronics box
+    camera.position.set(4.8, 3.2, 5.6);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.35;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.maxPolarAngle = Math.PI / 2 + 0.05;
+    controls.minDistance = 1.2;
+    controls.maxDistance = 20;
+    controls.target.set(0.1, 1.4, 0);
+
+    // --- High-Tech Lighting Setup ---
+    const ambientLight = new THREE.AmbientLight(0x0f172a, 1.5);
+    scene.add(ambientLight);
+
+    // Key Light (Crisp specular on machined steel)
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
+    keyLight.position.set(6, 10, 8);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 25;
+    keyLight.shadow.bias = -0.0004;
+    scene.add(keyLight);
+
+    // Cyan Neon Fill Light
+    const cyanLight = new THREE.DirectionalLight(0x00f0ff, 1.4);
+    cyanLight.position.set(-6, 6, -4);
+    scene.add(cyanLight);
+
+    // Electric Blue Rim Light
+    const blueRim = new THREE.PointLight(0x3b82f6, 1.8, 14);
+    blueRim.position.set(2, 4, -4);
+    scene.add(blueRim);
+
+    // --- Cyber Dark Ground Grid ---
+    const floorGroup = new THREE.Group();
+    // Glowing cyan/slate grid
+    const gridHelper = new THREE.GridHelper(30, 60, 0x00f0ff, 0x0f2942);
+    gridHelper.position.y = -0.01;
+    floorGroup.add(gridHelper);
+
+    // Concentric radar circles on the floor
+    const radarGeo = new THREE.RingGeometry(2.5, 2.54, 64);
+    const radarMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.25, side: THREE.DoubleSide });
+    const radarRing = new THREE.Mesh(radarGeo, radarMat);
+    radarRing.rotation.x = -Math.PI / 2;
+    radarRing.position.set(0.15, 0.01, 0);
+    floorGroup.add(radarRing);
+
+    const floorGeo = new THREE.CircleGeometry(16, 64);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x020617,
+      roughness: 0.7,
+      metalness: 0.4
+    });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.receiveShadow = true;
+    floorGroup.add(floorMesh);
+    scene.add(floorGroup);
+
+    // --- High-Tech Material Palette (Torno em Cores Distintas) ---
+    const materials = {
+      // Barramento / Base do torno (Titanium Dark Slate)
+      bedCastIron: new THREE.MeshStandardMaterial({
+        color: 0x0b1120,
+        roughness: 0.45,
+        metalness: 0.6
+      }),
+      // Cabeçote / Spindle Box (Machine Tool Stealth Cyan/Anthracite)
+      headstock: new THREE.MeshStandardMaterial({
+        color: 0x082f49,
+        roughness: 0.35,
+        metalness: 0.7
+      }),
+      // Guias prismáticas do barramento (Aço retificado espelhado)
+      groundSteelWays: new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.15,
+        metalness: 0.95
+      }),
+      // Placa do Torno (Aço usinado brilhante com reflexos metálicos)
+      chuckSteel: new THREE.MeshStandardMaterial({
+        color: 0xcfd8dc,
+        roughness: 0.22,
+        metalness: 0.92
+      }),
+      // Ranhuras e canais da placa
+      chuckGrooves: new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.5,
+        metalness: 0.7
+      }),
+      // Castanhas (Aço carbono temperado fosfatizado escuro)
+      jawsSteel: new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        roughness: 0.25,
+        metalness: 0.88
+      }),
+      // Eixo-Árvore e buchas em Bronze Dourado
+      bronzeBushing: new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        roughness: 0.25,
+        metalness: 0.9
+      }),
+      // Imã de Neodímio N52 (Cromo espelhado)
+      magnetNickel: new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.05,
+        metalness: 1.0
+      }),
+      // Polo Vermelho do Imã (Vermelho Neon)
+      magnetRedPole: new THREE.MeshStandardMaterial({
+        color: 0xef4444,
+        roughness: 0.2,
+        metalness: 0.7,
+        emissive: 0xef4444,
+        emissiveIntensity: 0.25
+      }),
+      // Sensor Hall A3144 (Corpo Preto Epóxi)
+      sensorEpoxy: new THREE.MeshStandardMaterial({
+        color: 0x09090b,
+        roughness: 0.3,
+        metalness: 0.3
+      }),
+      // PCB do Sensor
+      sensorPcb: new THREE.MeshStandardMaterial({
+        color: 0x022c22,
+        roughness: 0.4,
+        metalness: 0.4
+      }),
+      // Suporte articulado em Alumínio Anodizado Ciano
+      bracketAluminum: new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        roughness: 0.25,
+        metalness: 0.85
+      }),
+      bracketJoints: new THREE.MeshStandardMaterial({
+        color: 0x0369a1,
+        roughness: 0.3,
+        metalness: 0.9
+      }),
+      // Gabinete do Painel (Dark Carbon / Alumínio Escovado)
+      caseEnclosure: new THREE.MeshStandardMaterial({
+        color: 0x0a0f1d,
+        roughness: 0.3,
+        metalness: 0.8
+      }),
+      caseBezel: new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        roughness: 0.3,
+        metalness: 0.8
+      }),
+      // ESP32 PCB (Preto Fosco com trilhas)
+      esp32Pcb: new THREE.MeshStandardMaterial({
+        color: 0x09090b,
+        roughness: 0.5,
+        metalness: 0.4
+      }),
+      // Blindagem RF Metálica ESP-WROOM-32
+      esp32Shield: new THREE.MeshStandardMaterial({
+        color: 0xd1d5db,
+        roughness: 0.15,
+        metalness: 0.95
+      }),
+      // Bateria Li-Ion 18650 (Azul Neon Cyber)
+      batterySleeve: new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        roughness: 0.25,
+        metalness: 0.3
+      }),
+      brassTerminals: new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        roughness: 0.2,
+        metalness: 0.95
+      }),
+      // Fios Elétricos (VCC Vermelho, GND Preto, Sinal Amarelo Neon)
+      wireRed: new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35, metalness: 0.2 }),
+      wireBlack: new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.35, metalness: 0.2 }),
+      wireYellow: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.2 })
+    };
+
+    // --- Dynamic Texture for the 3D Physical LCD 16x2 Display ---
+    const lcdCanvas = document.createElement('canvas');
+    lcdCanvas.width = 512;
+    lcdCanvas.height = 128;
+    const lcdCtx = lcdCanvas.getContext('2d');
+    const lcdTexture = new THREE.CanvasTexture(lcdCanvas);
+    lcdTexture.minFilter = THREE.LinearFilter;
+    lcdTexture.magFilter = THREE.LinearFilter;
+
+    function updateLcdCanvasTexture(turns, rpm, triggered, direction, target, targetReached) {
+      // High-contrast deep cyber-blue matrix backlight
+      lcdCtx.fillStyle = triggered ? '#06296b' : '#031438';
+      lcdCtx.fillRect(0, 0, 512, 128);
+
+      // Dot matrix raster pattern
+      lcdCtx.fillStyle = 'rgba(0, 240, 255, 0.08)';
+      for (let y = 4; y < 128; y += 4) {
+        lcdCtx.fillRect(0, y, 512, 1.5);
+      }
+
+      // Glowing LCD text
+      lcdCtx.shadowColor = '#00f0ff';
+      lcdCtx.shadowBlur = triggered ? 16 : 8;
+      lcdCtx.fillStyle = triggered ? '#ffffff' : '#cffafe';
+      lcdCtx.font = 'bold 38px "JetBrains Mono", monospace';
+
+      const turnsStr = String(turns).padStart(5, '0');
+      lcdCtx.fillText(`VOLTAS: ${turnsStr}`, 24, 48);
+
+      const rpmStr = String(Math.round(rpm)).padStart(3, ' ');
+      const statusStr = triggered ? '<< PULSO >>' : '[ DET: OK ]';
+      const dirArrow = direction < 0 ? '<' : '>';
+      lcdCtx.fillStyle = triggered ? '#fde047' : '#38bdf8';
+      lcdCtx.shadowColor = triggered ? '#fde047' : '#38bdf8';
+      if (target > 0) {
+        const metaStr = targetReached ? 'META OK!' : `META ${turns}/${target}`;
+        lcdCtx.fillStyle = targetReached ? '#4ade80' : '#fda4af';
+        lcdCtx.shadowColor = targetReached ? '#4ade80' : '#fda4af';
+        lcdCtx.fillText(metaStr, 24, 100);
+      } else {
+        lcdCtx.fillText(`RPM: ${rpmStr} ${statusStr} ${dirArrow}`, 24, 100);
+      }
+
+      lcdCtx.shadowBlur = 0;
+      lcdTexture.needsUpdate = true;
+    }
+    updateLcdCanvasTexture(0, 60, false, 1, 0, false);
+
+    const lcdMaterial = new THREE.MeshBasicMaterial({
+      map: lcdTexture
+    });
+
+    // --- Construct the 3D Lathe & Electronics Hierarchy ---
+    const latheAssembly = new THREE.Group();
+    scene.add(latheAssembly);
+
+    // 1. Cabeçote & Barramento do Torno (Estrutura Mecânica)
+    const structureGroup = new THREE.Group();
+    latheAssembly.add(structureGroup);
+
+    // Barramento (Lathe Bed)
+    const bedGeo = new THREE.BoxGeometry(6.6, 0.7, 2.2);
+    const bedMesh = new THREE.Mesh(bedGeo, materials.bedCastIron);
+    bedMesh.position.set(1.5, 0.35, 0);
+    bedMesh.castShadow = true;
+    bedMesh.receiveShadow = true;
+    structureGroup.add(bedMesh);
+
+    // Pés de sustentação
+    const footGeo = new THREE.BoxGeometry(0.8, 0.5, 2.4);
+    const foot1 = new THREE.Mesh(footGeo, materials.bedCastIron);
+    foot1.position.set(-1.2, -0.25, 0);
+    foot1.castShadow = true;
+    const foot2 = new THREE.Mesh(footGeo, materials.bedCastIron);
+    foot2.position.set(4.2, -0.25, 0);
+    foot2.castShadow = true;
+    structureGroup.add(foot1, foot2);
+
+    // Guias prismáticas polidas
+    const wayGeo = new THREE.BoxGeometry(5.0, 0.08, 0.35);
+    const wayFront = new THREE.Mesh(wayGeo, materials.groundSteelWays);
+    wayFront.position.set(2.2, 0.74, 0.65);
+    const wayBack = new THREE.Mesh(wayGeo, materials.groundSteelWays);
+    wayBack.position.set(2.2, 0.74, -0.65);
+    structureGroup.add(wayFront, wayBack);
+
+    // Cabeçote Fixo (Headstock Housing)
+    const headstockGeo = new THREE.BoxGeometry(2.4, 2.0, 2.0);
+    const headstockMesh = new THREE.Mesh(headstockGeo, materials.headstock);
+    headstockMesh.position.set(-1.6, 1.4, 0);
+    headstockMesh.castShadow = true;
+    headstockMesh.receiveShadow = true;
+    structureGroup.add(headstockMesh);
+
+    // Tampa com detalhes tecnológicos
+    const capGeo = new THREE.BoxGeometry(2.4, 0.25, 1.8);
+    const capMesh = new THREE.Mesh(capGeo, materials.bedCastIron);
+    capMesh.position.set(-1.6, 2.5, 0);
+    structureGroup.add(capMesh);
+
+    // Alavancas de comando
+    const leverBaseGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.2, 16);
+    const leverStickGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.4, 12);
+    const leverKnobGeo = new THREE.SphereGeometry(0.07, 16, 16);
+    for (let i = 0; i < 2; i++) {
+      const leverGroup = new THREE.Group();
+      const lb = new THREE.Mesh(leverBaseGeo, materials.groundSteelWays);
+      const ls = new THREE.Mesh(leverStickGeo, materials.groundSteelWays);
+      const lk = new THREE.Mesh(leverKnobGeo, materials.magnetRedPole);
+      lb.rotation.x = Math.PI / 2;
+      ls.position.set(0, 0.2, 0);
+      ls.rotation.z = (i === 0 ? 0.3 : -0.3);
+      lk.position.set(i === 0 ? 0.12 : -0.12, 0.38, 0);
+      leverGroup.add(lb, ls, lk);
+      leverGroup.position.set(-2.0 + i * 0.8, 1.8, 1.02);
+      structureGroup.add(leverGroup);
+    }
+
+    // Eixo-Árvore saindo do cabeçote
+    const spindleFlangeGeo = new THREE.CylinderGeometry(0.9, 0.9, 0.3, 32);
+    const spindleFlange = new THREE.Mesh(spindleFlangeGeo, materials.groundSteelWays);
+    spindleFlange.rotation.z = Math.PI / 2;
+    spindleFlange.position.set(-0.3, 1.5, 0);
+    spindleFlange.castShadow = true;
+    structureGroup.add(spindleFlange);
+
+    // 2. Placa do Torno (Chuck Assembly - Eixo de Rotação X)
+    const rotatingChuckGroup = new THREE.Group();
+    rotatingChuckGroup.position.set(0.15, 1.5, 0);
+    latheAssembly.add(rotatingChuckGroup);
+
+    // Corpo Cilíndrico da Placa (Aço Usinado)
+    const chuckBodyGeo = new THREE.CylinderGeometry(1.65, 1.65, 0.65, 48);
+    const chuckBodyMesh = new THREE.Mesh(chuckBodyGeo, materials.chuckSteel);
+    chuckBodyMesh.rotation.z = Math.PI / 2;
+    chuckBodyMesh.castShadow = true;
+    chuckBodyMesh.receiveShadow = true;
+    rotatingChuckGroup.add(chuckBodyMesh);
+
+    // Rebaixo central da face da placa
+    const faceRecessGeo = new THREE.CylinderGeometry(0.7, 0.7, 0.68, 36);
+    const faceRecess = new THREE.Mesh(faceRecessGeo, materials.chuckGrooves);
+    faceRecess.rotation.z = Math.PI / 2;
+    rotatingChuckGroup.add(faceRecess);
+
+    // Furo central passante
+    const centerBoreGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.75, 24);
+    const centerBoreMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    const centerBore = new THREE.Mesh(centerBoreGeo, centerBoreMat);
+    centerBore.rotation.z = Math.PI / 2;
+    rotatingChuckGroup.add(centerBore);
+
+    // Castanhas Autocentrantes (3 Jaws a 120 graus)
+    const jawsGroup = new THREE.Group();
+    rotatingChuckGroup.add(jawsGroup);
+
+    for (let i = 0; i < 3; i++) {
+      const angle = (i * Math.PI * 2) / 3;
+      const jawArm = new THREE.Group();
+      jawArm.rotation.x = angle;
+
+      // Rasgo de guia
+      const slotGeo = new THREE.BoxGeometry(0.05, 1.1, 0.28);
+      const slotMesh = new THREE.Mesh(slotGeo, materials.chuckGrooves);
+      slotMesh.position.set(0.32, 0.85, 0);
+      jawArm.add(slotMesh);
+
+      // Castanha escalonada de 3 degraus
+      const jawStep1 = new THREE.BoxGeometry(0.25, 0.35, 0.24);
+      const jm1 = new THREE.Mesh(jawStep1, materials.jawsSteel);
+      jm1.position.set(0.45, 0.75, 0);
+      jm1.castShadow = true;
+
+      const jawStep2 = new THREE.BoxGeometry(0.2, 0.3, 0.24);
+      const jm2 = new THREE.Mesh(jawStep2, materials.jawsSteel);
+      jm2.position.set(0.55, 0.60, 0);
+      jm2.castShadow = true;
+
+      const jawStep3 = new THREE.BoxGeometry(0.18, 0.25, 0.24);
+      const jm3 = new THREE.Mesh(jawStep3, materials.jawsSteel);
+      jm3.position.set(0.65, 0.45, 0);
+      jm3.castShadow = true;
+
+      jawArm.add(jm1, jm2, jm3);
+
+      // Encaixes da chave de castanha no perímetro
+      const pinionSocketGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.1, 16);
+      const pinionSocket = new THREE.Mesh(pinionSocketGeo, materials.chuckGrooves);
+      pinionSocket.position.set(-0.05, 1.62, 0);
+      pinionSocket.rotation.z = Math.PI / 2;
+      jawArm.add(pinionSocket);
+
+      jawsGroup.add(jawArm);
+    }
+
+    // 3. Imã de Neodímio Preso na Placa do Torno
+    const magnetHolderGroup = new THREE.Group();
+    rotatingChuckGroup.add(magnetHolderGroup);
+
+    // Suporte usinado de fixação
+    const magnetBracketGeo = new THREE.BoxGeometry(0.22, 0.08, 0.22);
+    const magnetBracket = new THREE.Mesh(magnetBracketGeo, materials.brassTerminals);
+    magnetBracket.position.set(0, 1.66, 0);
+    magnetHolderGroup.add(magnetBracket);
+
+    // Pastilha de Neodímio N52
+    const magnetGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.1, 24);
+    const magnetMesh = new THREE.Mesh(magnetGeo, materials.magnetNickel);
+    magnetMesh.position.set(0, 1.72, 0);
+    magnetMesh.castShadow = true;
+    magnetHolderGroup.add(magnetMesh);
+
+    // Polo Vermelho Norte com emissão neon
+    const magnetCapGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.02, 24);
+    const magnetCap = new THREE.Mesh(magnetCapGeo, materials.magnetRedPole);
+    magnetCap.position.set(0, 1.77, 0);
+    magnetHolderGroup.add(magnetCap);
+
+    // Linhas de Campo Magnético em Neon Cyan
+    const fluxLinesGroup = new THREE.Group();
+    for (let r = 0; r < 4; r++) {
+      const fluxCurveGeo = new THREE.TorusGeometry(0.18 + r * 0.08, 0.008, 8, 24, Math.PI);
+      const fluxMat = new THREE.MeshBasicMaterial({
+        color: 0x00f0ff,
+        transparent: true,
+        opacity: 0.45 + r * 0.1,
+        wireframe: false
+      });
+      const fluxMesh = new THREE.Mesh(fluxCurveGeo, fluxMat);
+      fluxMesh.rotation.x = Math.PI / 2;
+      fluxMesh.rotation.y = (r * Math.PI) / 4;
+      fluxMesh.position.set(0, 1.77, 0);
+      fluxLinesGroup.add(fluxMesh);
+    }
+    magnetHolderGroup.add(fluxLinesGroup);
+
+    // 4. Sensor Hall A3144 (Estacionário sobre a placa)
+    const stationarySensorGroup = new THREE.Group();
+    stationarySensorGroup.position.set(0.15, 1.5, 0);
+    latheAssembly.add(stationarySensorGroup);
+
+    // Braço de suporte fixo
+    const bracketArmGroup = new THREE.Group();
+    stationarySensorGroup.add(bracketArmGroup);
+
+    const bracketBaseGeo = new THREE.BoxGeometry(0.3, 0.15, 0.3);
+    const bracketBase = new THREE.Mesh(bracketBaseGeo, materials.bracketJoints);
+    bracketBase.position.set(-1.1, 1.0, 0);
+    bracketArmGroup.add(bracketBase);
+
+    const bracketRodGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.1, 16);
+    const bracketRod = new THREE.Mesh(bracketRodGeo, materials.bracketAluminum);
+    bracketRod.rotation.z = Math.PI / 2;
+    bracketRod.position.set(-0.55, 1.0, 0);
+    bracketArmGroup.add(bracketRod);
+
+    const bracketVerticalGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.85, 16);
+    const bracketVertical = new THREE.Mesh(bracketVerticalGeo, materials.bracketAluminum);
+    bracketVertical.position.set(0, 1.45, 0);
+    bracketArmGroup.add(bracketVertical);
+
+    const knobGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.08, 16);
+    const knob = new THREE.Mesh(knobGeo, materials.groundSteelWays);
+    knob.position.set(0, 1.9, 0);
+    bracketArmGroup.add(knob);
+
+    // Cabeça do Sensor Hall A3144
+    // Imã passa em Y = 1.77; o sensor fica em Y = 1.90 -> Gap de 2.5mm
+    const hallSensorHead = new THREE.Group();
+    hallSensorHead.position.set(0, 1.90, 0);
+    stationarySensorGroup.add(hallSensorHead);
+
+    const sensorPcbGeo = new THREE.BoxGeometry(0.16, 0.02, 0.28);
+    const sensorPcb = new THREE.Mesh(sensorPcbGeo, materials.sensorPcb);
+    sensorPcb.position.set(0, 0.03, 0);
+    hallSensorHead.add(sensorPcb);
+
+    const hallIcGeo = new THREE.BoxGeometry(0.07, 0.06, 0.05);
+    const hallIc = new THREE.Mesh(hallIcGeo, materials.sensorEpoxy);
+    hallIc.position.set(0, -0.01, 0);
+    hallSensorHead.add(hallIc);
+
+    // LED SMD indicador no módulo
+    const smdLedGeo = new THREE.BoxGeometry(0.03, 0.015, 0.03);
+    const smdLedMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+    const smdLed = new THREE.Mesh(smdLedGeo, smdLedMat);
+    smdLed.position.set(0.04, 0.045, 0.06);
+    hallSensorHead.add(smdLed);
+
+    // Luz de flash de altíssima potência (VERMELHO LASER INTENSO)
+    const sensorPulseLight = new THREE.PointLight(0xff002e, 0, 8.0);
+    sensorPulseLight.position.set(0, -0.02, 0);
+    hallSensorHead.add(sensorPulseLight);
+
+    // Flash secundário no entreferro (Gap imã-sensor) para iluminação volumétrica intensa
+    const gapPulseLight = new THREE.PointLight(0xff1133, 0, 5.0);
+    gapPulseLight.position.set(0, -0.10, 0);
+    hallSensorHead.add(gapPulseLight);
+
+    // Anel de onda de choque holográfica vermelha de alta potência
+    const pulseRingGeo = new THREE.RingGeometry(0.02, 0.08, 36);
+    const pulseRingMat = new THREE.MeshBasicMaterial({
+      color: 0xff0033,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending
+    });
+    const pulseRing = new THREE.Mesh(pulseRingGeo, pulseRingMat);
+    pulseRing.rotation.x = Math.PI / 2;
+    pulseRing.position.set(0, -0.06, 0);
+    hallSensorHead.add(pulseRing);
+
+    // --- NLD 6: Segundo Sensor Hall B (quadratura, 90°) ---
+    // Fica a 90° do sensor A, na lateral da placa: a ordem dos pulsos
+    // A->B ou B->A revela o sentido de rotação (CW / CCW).
+    const hallSensorHeadB = new THREE.Group();
+    hallSensorHeadB.position.set(0, 0, 1.90);
+    hallSensorHeadB.rotation.x = -Math.PI / 2;
+    stationarySensorGroup.add(hallSensorHeadB);
+
+    const sensorPcbB = new THREE.Mesh(sensorPcbGeo, materials.sensorPcb);
+    sensorPcbB.position.set(0, 0.03, 0);
+    hallSensorHeadB.add(sensorPcbB);
+
+    const hallIcB = new THREE.Mesh(hallIcGeo, materials.sensorEpoxy);
+    hallIcB.position.set(0, -0.01, 0);
+    hallSensorHeadB.add(hallIcB);
+
+    const smdLedMatB = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+    const smdLedB = new THREE.Mesh(smdLedGeo, smdLedMatB);
+    smdLedB.position.set(0.04, 0.045, 0.06);
+    hallSensorHeadB.add(smdLedB);
+
+    const sensorPulseLightB = new THREE.PointLight(0xff002e, 0, 8.0);
+    sensorPulseLightB.position.set(0, -0.02, 0);
+    hallSensorHeadB.add(sensorPulseLightB);
+
+    // Braço de suporte do sensor B (horizontal, até a lateral da placa)
+    const bracketRodBGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.9, 16);
+    const bracketRodB = new THREE.Mesh(bracketRodBGeo, materials.bracketAluminum);
+    bracketRodB.rotation.x = Math.PI / 2;
+    bracketRodB.position.set(0, 1.45, 0.95);
+    bracketArmGroup.add(bracketRodB);
+
+    // 5. Chicote de Fios (Fiação do Sensor até a Caixa do ESP32)
+    const wirePathPoints = [
+      new THREE.Vector3(0.15, 3.42, 0),
+      new THREE.Vector3(0.15, 3.55, 0.1),
+      new THREE.Vector3(-0.4, 3.48, 0.15),
+      new THREE.Vector3(-0.95, 3.25, 0.25),
+      new THREE.Vector3(-1.3, 3.0, 0.6),
+      new THREE.Vector3(-1.45, 2.75, 1.1)
+    ];
+    const wireCurve = new THREE.CatmullRomCurve3(wirePathPoints);
+    const wireGroup = new THREE.Group();
+    latheAssembly.add(wireGroup);
+
+    const wireConfigs = [
+      { mat: materials.wireRed, dx: -0.015, dz: 0 },
+      { mat: materials.wireBlack, dx: 0, dz: 0.015 },
+      { mat: materials.wireYellow, dx: 0.015, dz: 0 }
+    ];
+
+    wireConfigs.forEach(cfg => {
+      const shifted = wirePathPoints.map(p => new THREE.Vector3(p.x + cfg.dx, p.y, p.z + cfg.dz));
+      const crv = new THREE.CatmullRomCurve3(shifted);
+      const wireTubeGeo = new THREE.TubeGeometry(crv, 48, 0.01, 8, false);
+      const wireTube = new THREE.Mesh(wireTubeGeo, cfg.mat);
+      wireGroup.add(wireTube);
+    });
+
+    // 6. Caixa do Painel de Controle (ESP32, LCD 16x2 e Bateria Li-Ion)
+    const panelEnclosureGroup = new THREE.Group();
+    panelEnclosureGroup.position.set(-1.4, 2.5, 1.25);
+    panelEnclosureGroup.rotation.x = -0.22;
+    latheAssembly.add(panelEnclosureGroup);
+
+    // Gabinete Dark Tech
+    const caseGeo = new THREE.BoxGeometry(1.6, 1.0, 0.35);
+    const caseMesh = new THREE.Mesh(caseGeo, materials.caseEnclosure);
+    caseMesh.castShadow = true;
+    caseMesh.receiveShadow = true;
+    panelEnclosureGroup.add(caseMesh);
+
+    // Moldura com friso ciano neon
+    const bezelGeo = new THREE.BoxGeometry(1.56, 0.96, 0.05);
+    const bezelMesh = new THREE.Mesh(bezelGeo, materials.caseBezel);
+    bezelMesh.position.set(0, 0, 0.18);
+    panelEnclosureGroup.add(bezelMesh);
+
+    // Display LCD 16x2
+    const lcdModuleGroup = new THREE.Group();
+    lcdModuleGroup.position.set(0, 0.18, 0.20);
+    panelEnclosureGroup.add(lcdModuleGroup);
+
+    const lcdPcbGeo = new THREE.BoxGeometry(1.35, 0.45, 0.03);
+    const lcdPcb = new THREE.Mesh(lcdPcbGeo, materials.sensorPcb);
+    lcdModuleGroup.add(lcdPcb);
+
+    const lcdFrameGeo = new THREE.BoxGeometry(1.2, 0.35, 0.03);
+    const lcdFrameMat = new THREE.MeshStandardMaterial({ color: 0x020617, roughness: 0.3, metalness: 0.8 });
+    const lcdFrame = new THREE.Mesh(lcdFrameGeo, lcdFrameMat);
+    lcdFrame.position.set(0, 0, 0.02);
+    lcdModuleGroup.add(lcdFrame);
+
+    // Tela de vidro com o CanvasTexture dinâmico
+    const lcdScreenGeo = new THREE.PlaneGeometry(1.12, 0.28);
+    const lcdScreen = new THREE.Mesh(lcdScreenGeo, lcdMaterial);
+    lcdScreen.position.set(0, 0, 0.038);
+    lcdModuleGroup.add(lcdScreen);
+
+    // Microcontrolador ESP32 DevKit
+    const esp32Group = new THREE.Group();
+    esp32Group.position.set(-0.35, -0.22, 0.20);
+    panelEnclosureGroup.add(esp32Group);
+
+    const espPcbGeo = new THREE.BoxGeometry(0.65, 0.32, 0.025);
+    const espPcb = new THREE.Mesh(espPcbGeo, materials.esp32Pcb);
+    esp32Group.add(espPcb);
+
+    const espShieldGeo = new THREE.BoxGeometry(0.28, 0.24, 0.035);
+    const espShield = new THREE.Mesh(espShieldGeo, materials.esp32Shield);
+    espShield.position.set(-0.12, 0, 0.025);
+    esp32Group.add(espShield);
+
+    // Antena dourada
+    const antennaGeo = new THREE.BoxGeometry(0.08, 0.22, 0.01);
+    const antenna = new THREE.Mesh(antennaGeo, materials.brassTerminals);
+    antenna.position.set(-0.25, 0, 0.015);
+    esp32Group.add(antenna);
+
+    // Porta USB
+    const usbGeo = new THREE.BoxGeometry(0.09, 0.1, 0.04);
+    const usb = new THREE.Mesh(usbGeo, materials.esp32Shield);
+    usb.position.set(0.3, 0, 0.02);
+    esp32Group.add(usb);
+
+    // LEDs do ESP32
+    const pwrLedGeo = new THREE.BoxGeometry(0.02, 0.02, 0.01);
+    const pwrLedMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const pwrLed = new THREE.Mesh(pwrLedGeo, pwrLedMat);
+    pwrLed.position.set(0.05, 0.09, 0.02);
+
+    const gpioLedGeo = new THREE.BoxGeometry(0.02, 0.02, 0.01);
+    const gpioLedMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const gpioLed = new THREE.Mesh(gpioLedGeo, gpioLedMat);
+    gpioLed.position.set(0.05, -0.09, 0.02);
+    esp32Group.add(pwrLed, gpioLed);
+
+    // Bateria Li-Ion 18650
+    const batteryGroup = new THREE.Group();
+    batteryGroup.position.set(0.42, -0.22, 0.20);
+    panelEnclosureGroup.add(batteryGroup);
+
+    const cradleGeo = new THREE.BoxGeometry(0.52, 0.24, 0.05);
+    const cradle = new THREE.Mesh(cradleGeo, materials.sensorEpoxy);
+    cradle.position.set(0, 0, 0.01);
+    batteryGroup.add(cradle);
+
+    const cellGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.44, 24);
+    const cell = new THREE.Mesh(cellGeo, materials.batterySleeve);
+    cell.rotation.z = Math.PI / 2;
+    cell.position.set(0, 0, 0.08);
+    batteryGroup.add(cell);
+
+    const polePosGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.03, 16);
+    const polePos = new THREE.Mesh(polePosGeo, materials.brassTerminals);
+    polePos.rotation.z = Math.PI / 2;
+    polePos.position.set(-0.23, 0, 0.08);
+    batteryGroup.add(polePos);
+
+    // 7. Setas Técnicas e Destaques Visuais 3D
+    const annotationsGroup = new THREE.Group();
+    latheAssembly.add(annotationsGroup);
+
+    // Seta curva de Sentido de Giro (Omega)
+    const rotArrowGroup = new THREE.Group();
+    rotArrowGroup.position.set(0.55, 1.5, 0);
+    annotationsGroup.add(rotArrowGroup);
+
+    const arcCurve = new THREE.EllipseCurve(0, 0, 1.85, 1.85, 0.2, Math.PI * 0.95, false, 0);
+    const arcPoints = arcCurve.getPoints(50);
+    const arcGeo = new THREE.BufferGeometry().setFromPoints(arcPoints.map(p => new THREE.Vector3(0, p.x, p.y)));
+    const arcMat = new THREE.LineBasicMaterial({ color: 0x00f0ff, linewidth: 3 });
+    const arcLine = new THREE.Line(arcGeo, arcMat);
+    rotArrowGroup.add(arcLine);
+
+    const arrowHeadGeo = new THREE.ConeGeometry(0.1, 0.22, 16);
+    const arrowHeadMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+    const arrowHead = new THREE.Mesh(arrowHeadGeo, arrowHeadMat);
+    const endPt = arcPoints[arcPoints.length - 1];
+    arrowHead.position.set(0, endPt.x, endPt.y);
+    arrowHead.rotation.x = -Math.PI / 3;
+    rotArrowGroup.add(arrowHead);
+
+    // Cota de Medição do Gap (2.5 mm)
+    const gapCaliperGroup = new THREE.Group();
+    gapCaliperGroup.position.set(0.15, 1.5, 0);
+    annotationsGroup.add(gapCaliperGroup);
+
+    const dimPts = [new THREE.Vector3(0.32, 1.77, 0), new THREE.Vector3(0.32, 1.90, 0)];
+    const dimGeo = new THREE.BufferGeometry().setFromPoints(dimPts);
+    const dimLine = new THREE.Line(dimGeo, new THREE.LineBasicMaterial({ color: 0xf59e0b, linewidth: 2 }));
+    gapCaliperGroup.add(dimLine);
+
+    const dimConeGeo = new THREE.ConeGeometry(0.025, 0.05, 12);
+    const dimConeMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+    const coneUp = new THREE.Mesh(dimConeGeo, dimConeMat);
+    coneUp.position.set(0.32, 1.88, 0);
+    const coneDown = new THREE.Mesh(dimConeGeo, dimConeMat);
+    coneDown.position.set(0.32, 1.79, 0);
+    coneDown.rotation.x = Math.PI;
+    gapCaliperGroup.add(coneUp, coneDown);
+
+    // Marcadores e tags 3D numeradas removidas para visual 100% limpo
+
+    // --- Mini Oscilloscope Waveform Renderer ---
+    const scopeCanvas = document.getElementById('scope-canvas');
+    const scopeCtx = scopeCanvas.getContext('2d');
+    const scopeData = new Array(160).fill(1);
+
+    function updateScope(isPulse) {
+      scopeData.shift();
+      scopeData.push(isPulse ? 0 : 1);
+
+      scopeCtx.fillStyle = '#020617';
+      scopeCtx.fillRect(0, 0, 160, 18);
+
+      scopeCtx.strokeStyle = isPulse ? '#ff0033' : '#00f0ff';
+      scopeCtx.shadowColor = isPulse ? '#ff0033' : '#00f0ff';
+      scopeCtx.shadowBlur = 4;
+      scopeCtx.lineWidth = 1.8;
+      scopeCtx.beginPath();
+
+      for (let i = 0; i < 160; i++) {
+        const y = scopeData[i] === 1 ? 4 : 14;
+        if (i === 0) scopeCtx.moveTo(i, y);
+        else scopeCtx.lineTo(i, y);
+      }
+      scopeCtx.stroke();
+      scopeCtx.shadowBlur = 0;
+    }
+
+    // --- NLD 6: Osciloscópio do Hall B + Sparkline de RPM ---
+    const scopeCanvasB = document.getElementById('scope-canvas-b');
+    const scopeCtxB = scopeCanvasB.getContext('2d');
+    const scopeDataB = new Array(120).fill(1);
+    function updateScopeB(isPulse) {
+      scopeDataB.shift();
+      scopeDataB.push(isPulse ? 0 : 1);
+      scopeCtxB.fillStyle = '#020617';
+      scopeCtxB.fillRect(0, 0, 120, 18);
+      scopeCtxB.strokeStyle = isPulse ? '#ff0033' : '#f59e0b';
+      scopeCtxB.shadowColor = isPulse ? '#ff0033' : '#f59e0b';
+      scopeCtxB.shadowBlur = 4;
+      scopeCtxB.lineWidth = 1.8;
+      scopeCtxB.beginPath();
+      for (let i = 0; i < 120; i++) {
+        const y = scopeDataB[i] === 1 ? 4 : 14;
+        if (i === 0) scopeCtxB.moveTo(i, y);
+        else scopeCtxB.lineTo(i, y);
+      }
+      scopeCtxB.stroke();
+      scopeCtxB.shadowBlur = 0;
+    }
+
+    const sparkCanvas = document.getElementById('rpm-spark');
+    const sparkCtx = sparkCanvas.getContext('2d');
+    function updateSpark(rpm) {
+      state.rpmHistory.push(rpm);
+      if (state.rpmHistory.length > 120) state.rpmHistory.shift();
+      sparkCtx.fillStyle = '#020617';
+      sparkCtx.fillRect(0, 0, 120, 18);
+      sparkCtx.strokeStyle = '#00f0ff';
+      sparkCtx.shadowColor = '#00f0ff';
+      sparkCtx.shadowBlur = 3;
+      sparkCtx.lineWidth = 1.5;
+      sparkCtx.beginPath();
+      state.rpmHistory.forEach((v, i) => {
+        const x = (i / 119) * 120;
+        const y = 17 - (Math.min(v, 320) / 320) * 15;
+        i === 0 ? sparkCtx.moveTo(x, y) : sparkCtx.lineTo(x, y);
+      });
+      sparkCtx.stroke();
+      sparkCtx.shadowBlur = 0;
+    }
+
+    // --- NLD 6: Som de meta atingida (fanfarra curta) ---
+    function playTargetSound() {
+      if (!state.soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        [880, 1174, 1568].forEach((f, k) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          const t0 = audioCtx.currentTime + k * 0.16;
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(f, t0);
+          gain.gain.setValueAtTime(0.12, t0);
+          gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.15);
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start(t0); osc.stop(t0 + 0.16);
+        });
+      } catch (e) { /* sem áudio */ }
+    }
+
+    // --- Camera Views ---
+    function focusOnComponent(targetId) {
+      state.activeComponentFocus = targetId;
+
+      const targets = {
+        iso: { pos: new THREE.Vector3(4.8, 3.2, 5.6), look: new THREE.Vector3(0.1, 1.4, 0) },
+        sensor: { pos: new THREE.Vector3(0.9, 3.6, 1.4), look: new THREE.Vector3(0.15, 3.35, 0) },
+        magnet: { pos: new THREE.Vector3(0.9, 3.6, 1.4), look: new THREE.Vector3(0.15, 3.35, 0) },
+        lcd: { pos: new THREE.Vector3(-1.3, 2.7, 2.8), look: new THREE.Vector3(-1.4, 2.5, 1.25) },
+        esp32: { pos: new THREE.Vector3(-1.5, 2.4, 2.4), look: new THREE.Vector3(-1.75, 2.3, 1.45) },
+        battery: { pos: new THREE.Vector3(-1.0, 2.4, 2.4), look: new THREE.Vector3(-0.95, 2.3, 1.45) },
+        chuck: { pos: new THREE.Vector3(4.5, 1.8, 2.0), look: new THREE.Vector3(0.15, 1.5, 0) },
+        wires: { pos: new THREE.Vector3(0.2, 4.0, 3.0), look: new THREE.Vector3(-0.6, 3.2, 0.5) },
+        front: { pos: new THREE.Vector3(6.2, 1.5, 0.0), look: new THREE.Vector3(0.15, 1.5, 0) }
+      };
+
+      const cfg = targets[targetId] || targets.iso;
+      animateCameraTo(cfg.pos, cfg.look);
+    }
+
+    function animateCameraTo(targetPos, targetLook) {
+      const startPos = camera.position.clone();
+      const startLook = controls.target.clone();
+      let t = 0;
+
+      function step() {
+        t += 0.05;
+        const ease = 0.5 - 0.5 * Math.cos(Math.min(t, 1) * Math.PI);
+        camera.position.lerpVectors(startPos, targetPos, ease);
+        controls.target.lerpVectors(startLook, targetLook, ease);
+        if (t < 1) {
+          requestAnimationFrame(step);
+        }
+      }
+      step();
+    }
+
+    // --- Exploded View Animation ---
+    function updateExplodedView() {
+      const target = state.layers.exploded ? 1 : 0;
+      state.explodedProgress += (target - state.explodedProgress) * 0.08;
+      const d = state.explodedProgress;
+
+      rotatingChuckGroup.position.x = 0.15 + d * 1.5;
+      jawsGroup.children.forEach(jaw => {
+        jaw.position.y = d * 0.4;
+      });
+      magnetBracket.position.y = 1.66 + d * 0.4;
+      magnetMesh.position.y = 1.72 + d * 0.4;
+      magnetCap.position.y = 1.77 + d * 0.4;
+
+      hallSensorHead.position.y = 1.90 + d * 0.8;
+
+      panelEnclosureGroup.position.z = 1.25 + d * 0.8;
+      lcdModuleGroup.position.z = 0.20 + d * 0.3;
+      esp32Group.position.z = 0.20 + d * 0.3;
+      batteryGroup.position.z = 0.20 + d * 0.3;
+    }
+
+    // --- Main Animation Loop ---
+    let lastTime = performance.now();
+    let pulseCooldown = 0;
+
+    function animate(currentTime) {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min((currentTime - lastTime) / 1000, 0.1);
+      lastTime = currentTime;
+
+      // Rotation Physics & High-Speed Revolution Tracking
+      if (state.running) {
+        const omega = (state.rpm * 2 * Math.PI) / 60;
+        const deltaTheta = omega * dt * state.direction;
+        rotatingChuckGroup.rotation.x += deltaTheta;
+
+        // Invariant Angle & Turn Crossing: mathematically infallible at ANY RPM (never skips frames!)
+        const prevRevs = Math.floor(state.totalAngle / (2 * Math.PI));
+        state.totalAngle += Math.abs(deltaTheta);
+        const currRevs = Math.floor(state.totalAngle / (2 * Math.PI));
+
+        // NLD 6: cruzamento do sensor Hall B (90° depois do A)
+        const prevB = Math.floor((state.totalAngle - Math.PI / 2) / (2 * Math.PI));
+        const currB = Math.floor((state.totalAngle - Math.PI / 2) / (2 * Math.PI));
+        if (currB > prevB) {
+          state.bPulse = true;
+          state.bTimer = 0.08;
+          smdLedMatB.color.setHex(0xff0033);
+          sensorPulseLightB.intensity = 10.0;
+        }
+
+        if (currRevs > prevRevs) {
+          const newTurns = currRevs - prevRevs;
+          state.turnCount += newTurns;
+          state.isTriggered = true;
+
+          // NLD 6: meta de giros atingida?
+          if (state.target > 0 && !state.targetReached && state.turnCount >= state.target) {
+            state.targetReached = true;
+            document.getElementById('target-banner-turns').textContent = state.target;
+            document.getElementById('target-banner').classList.remove('hidden');
+            playTargetSound();
+          }
+
+          // Adapt pulse duration to rotation speed:
+          // Low RPM (60 RPM = 1 rev/sec): ~90ms pulse
+          // High RPM (240-300 RPM = 4-5 rev/sec, period 200-250ms): ~35-45ms pulse
+          // Guarantees high-contrast strobe separation without blur or pulse merging!
+          const revPeriod = 60 / Math.max(state.rpm, 10);
+          state.pulseDuration = Math.min(0.09, Math.max(0.028, revPeriod * 0.28));
+          state.triggerTimer = state.pulseDuration;
+
+          playPulseSound();
+          triggerPulseVisuals();
+        }
+      }
+
+      if (state.isTriggered) {
+        state.triggerTimer -= dt;
+
+        // High-power red light flare expansion and smooth exponential falloff
+        const progress = Math.max(0, Math.min(1, 1 - (state.triggerTimer / Math.max(state.pulseDuration, 0.001))));
+        const intensityFactor = Math.pow(1 - progress, 1.4);
+        
+        sensorPulseLight.intensity = intensityFactor * 14.0;
+        gapPulseLight.intensity = intensityFactor * 8.0;
+
+        // Dynamic shockwave ring expansion
+        pulseRing.scale.set(1 + progress * 4.2, 1 + progress * 4.2, 1);
+        pulseRingMat.opacity = Math.pow(1 - progress, 1.5) * 0.95;
+
+        if (state.triggerTimer <= 0) {
+          state.isTriggered = false;
+          resetPulseVisuals();
+        }
+      }
+
+      // NLD 6: decaimento do pulso do sensor B
+      if (state.bPulse) {
+        state.bTimer -= dt;
+        if (state.bTimer <= 0) {
+          state.bPulse = false;
+          smdLedMatB.color.setHex(0x1e293b);
+          sensorPulseLightB.intensity = 0;
+        }
+      }
+
+      // NLD 6: bateria drena devagar na simulação
+      state.battery = Math.max(0, state.battery - dt * 0.002);
+
+      updateExplodedView();
+      updateLcdCanvasTexture(state.turnCount, state.rpm, state.isTriggered, state.direction, state.target, state.targetReached);
+      updateScope(state.isTriggered);
+      updateScopeB(state.bPulse);
+      updateSpark(state.running ? state.rpm : 0);
+
+      // Update Minimal Telemetry
+      document.getElementById('telemetry-turns').textContent = String(state.turnCount).padStart(5, '0');
+      document.getElementById('telemetry-rpm').textContent = String(Math.round(state.rpm));
+      document.getElementById('telemetry-dir').textContent = state.direction > 0 ? '↻ CW' : '↺ CCW';
+      document.getElementById('telemetry-dir').className = 'font-bold text-[11px] ' + (state.direction > 0 ? 'text-cyan-300' : 'text-amber-300');
+      const battEl = document.getElementById('telemetry-batt');
+      battEl.textContent = Math.round(state.battery) + '%';
+      battEl.className = 'font-bold text-[11px] ' + (state.battery < 20 ? 'text-rose-400' : 'text-emerald-300');
+      document.getElementById('telemetry-target').textContent = state.target > 0
+        ? ('META ' + state.turnCount + '/' + state.target + (state.targetReached ? ' ✓' : ''))
+        : 'META —';
+      document.getElementById('target-progress').textContent = state.target > 0
+        ? (Math.min(100, Math.round(state.turnCount / state.target * 100)) + '%') : '';
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    function triggerPulseVisuals() {
+      // LED do sensor em vermelho ultra-brilhante
+      smdLedMat.color.setHex(0xff0033);
+      sensorPulseLight.intensity = 14.0;
+      gapPulseLight.intensity = 8.0;
+
+      pulseRingMat.opacity = 1.0;
+      pulseRing.scale.set(1.0, 1.0, 1.0);
+
+      // LED do ESP32 pisca em vermelho sincronizado
+      gpioLedMat.color.setHex(0xff0033);
+
+      // Telemetria em vermelho neon vibrante
+      document.getElementById('telemetry-sensor').textContent = 'PULSO RED!';
+      document.getElementById('telemetry-sensor').className = 'font-bold text-rose-400 text-[11px] neon-text-rose animate-pulse';
+      document.getElementById('status-dot').className = 'relative inline-flex rounded-full h-2 w-2 bg-rose-500 shadow-[0_0_14px_#ef4444]';
+      document.getElementById('scope-state').textContent = 'LOW 0V';
+      document.getElementById('scope-state').className = 'text-rose-400 font-bold';
+    }
+
+    function resetPulseVisuals() {
+      smdLedMat.color.setHex(0x1e293b);
+      sensorPulseLight.intensity = 0;
+      gapPulseLight.intensity = 0;
+      pulseRingMat.opacity = 0;
+      gpioLedMat.color.setHex(0x0f172a);
+
+      document.getElementById('telemetry-sensor').textContent = 'STANDBY';
+      document.getElementById('telemetry-sensor').className = 'font-bold text-emerald-400 text-[11px] neon-text-emerald';
+      document.getElementById('status-dot').className = 'relative inline-flex rounded-full h-2 w-2 bg-emerald-500 shadow-[0_0_8px_#10b981]';
+      document.getElementById('scope-state').textContent = 'HIGH 3.3V';
+      document.getElementById('scope-state').className = 'text-slate-300 font-semibold';
+    }
+
+    // --- UI Controls & Handlers ---
+    const btnToggleRun = document.getElementById('btn-toggle-run');
+    btnToggleRun.addEventListener('click', () => {
+      state.running = !state.running;
+      const runIcon = document.getElementById('run-icon');
+      const runText = document.getElementById('run-text');
+
+      if (state.running) {
+        runIcon.className = 'fa-solid fa-pause';
+        runText.textContent = 'PAUSAR';
+      } else {
+        runIcon.className = 'fa-solid fa-play';
+        runText.textContent = 'GIRAR';
+      }
+    });
+
+    const btnDirection = document.getElementById('btn-direction');
+    btnDirection.addEventListener('click', () => {
+      state.direction *= -1;
+      const icon = btnDirection.querySelector('i');
+      if (state.direction === 1) {
+        icon.className = 'fa-solid fa-arrow-rotate-right';
+        rotArrowGroup.scale.y = 1;
+      } else {
+        icon.className = 'fa-solid fa-arrow-rotate-left';
+        rotArrowGroup.scale.y = -1;
+      }
+    });
+
+    const btnReset = document.getElementById('btn-reset');
+    btnReset.addEventListener('click', () => {
+      state.turnCount = 0;
+      state.totalAngle = 0;
+      state.targetReached = false;
+      document.getElementById('target-banner').classList.add('hidden');
+      updateLcdCanvasTexture(0, state.rpm, false, state.direction, state.target, false);
+    });
+
+    // NLD 6: Definir meta de giros
+    const btnTarget = document.getElementById('btn-target');
+    btnTarget.addEventListener('click', () => {
+      const v = Math.max(0, Math.floor(Number(document.getElementById('target-input').value) || 0));
+      state.target = v;
+      state.targetReached = false;
+      document.getElementById('target-banner').classList.add('hidden');
+    });
+
+    // Speed Controls
+    const sliderRpm = document.getElementById('slider-rpm');
+    const pulseRateHz = document.getElementById('pulse-rate-hz');
+
+    function setRpm(val) {
+      state.rpm = Number(val);
+      sliderRpm.value = val;
+      pulseRateHz.textContent = `${(val / 60).toFixed(2)} Hz`;
+
+      document.querySelectorAll('.rpm-preset').forEach(btn => {
+        if (Number(btn.dataset.rpm) === Number(val)) {
+          btn.className = 'rpm-preset px-2 py-1 rounded-lg text-[11px] font-mono bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition';
+        } else {
+          btn.className = 'rpm-preset px-2 py-1 rounded-lg text-[11px] font-mono text-slate-400 hover:text-cyan-300 hover:bg-slate-800 transition';
+        }
+      });
+    }
+
+    sliderRpm.addEventListener('input', (e) => {
+      setRpm(e.target.value);
+    });
+
+    document.querySelectorAll('.rpm-preset').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        setRpm(e.currentTarget.dataset.rpm);
+      });
+    });
+
+    // Layer Toggles
+    const toggleArrows = document.getElementById('toggle-arrows');
+    toggleArrows.addEventListener('click', () => {
+      state.layers.arrows = !state.layers.arrows;
+      annotationsGroup.visible = state.layers.arrows;
+      toggleArrows.classList.toggle('border-cyan-500/40', state.layers.arrows);
+      toggleArrows.classList.toggle('bg-cyan-950/60', state.layers.arrows);
+      toggleArrows.classList.toggle('text-cyan-300', state.layers.arrows);
+      toggleArrows.classList.toggle('text-slate-500', !state.layers.arrows);
+    });
+
+    const toggleExploded = document.getElementById('toggle-exploded');
+    toggleExploded.addEventListener('click', () => {
+      state.layers.exploded = !state.layers.exploded;
+      toggleExploded.classList.toggle('border-cyan-500/40', state.layers.exploded);
+      toggleExploded.classList.toggle('bg-cyan-950/60', state.layers.exploded);
+      toggleExploded.classList.toggle('text-cyan-300', state.layers.exploded);
+      toggleExploded.classList.toggle('text-slate-400', !state.layers.exploded);
+    });
+
+    // Toggle entire bottom HUD for completely clean view
+    const btnToggleHud = document.getElementById('btn-toggle-hud');
+    const bottomDock = document.getElementById('bottom-dock');
+    const hudEyeIcon = document.getElementById('hud-eye-icon');
+    btnToggleHud.addEventListener('click', () => {
+      state.hudVisible = !state.hudVisible;
+      if (state.hudVisible) {
+        bottomDock.style.opacity = '1';
+        bottomDock.style.pointerEvents = 'auto';
+        bottomDock.style.transform = 'translate(-50%, 0)';
+        hudEyeIcon.className = 'fa-solid fa-eye text-xs';
+      } else {
+        bottomDock.style.opacity = '0';
+        bottomDock.style.pointerEvents = 'none';
+        bottomDock.style.transform = 'translate(-50%, 20px)';
+        hudEyeIcon.className = 'fa-solid fa-eye-slash text-xs text-slate-500';
+      }
+    });
+
+    // Camera preset buttons
+    document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        focusOnComponent(btn.dataset.cam);
+      });
+    });
+
+    // Sound toggle
+    const btnSound = document.getElementById('btn-sound');
+    const soundIcon = document.getElementById('sound-icon');
+    btnSound.addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      if (state.soundEnabled) {
+        soundIcon.className = 'fa-solid fa-volume-high text-xs text-cyan-400';
+      } else {
+        soundIcon.className = 'fa-solid fa-volume-xmark text-xs text-slate-500';
+      }
+    });
+
+    // Modal
+    const infoModal = document.getElementById('info-modal');
+    const btnInfo = document.getElementById('btn-info');
+    const closeModal = document.getElementById('close-modal');
+    const closeModalBtn = document.getElementById('close-modal-btn');
+
+    btnInfo.addEventListener('click', () => {
+      infoModal.classList.remove('hidden');
+    });
+    closeModal.addEventListener('click', () => {
+      infoModal.classList.add('hidden');
+    });
+    closeModalBtn.addEventListener('click', () => {
+      infoModal.classList.add('hidden');
+    });
+    infoModal.addEventListener('click', (e) => {
+      if (e.target === infoModal) {
+        infoModal.classList.add('hidden');
+      }
+    });
+
+    // Window Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    });
+
+    // Start Animation Loop
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
